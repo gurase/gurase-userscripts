@@ -2,7 +2,7 @@
 // @name         Quest Log Links
 // @namespace    http://tampermonkey.net/
 // @license      GNU GPLv3
-// @version      2026-11-09
+// @version      2026-12-11
 // @description  Adds clickable links to quest log task cards
 // @author       gurase, originally by Lamp
 // @match        https://www.neopets.com/questlog/
@@ -37,7 +37,7 @@
         "Spin the Wheel of Mediocrity": "https://www.neopets.com/prehistoric/mediocrity.phtml",
         "Spin the Wheel of Misfortune": "https://www.neopets.com/halloween/wheel/index.phtml",
         "View Popular NC Items": "https://ncmall.neopets.com/mall/search.phtml?type=popular_items&cat=54&page=1&limit=24f",
-        "Visit NC Mall": "https://ncmall.neopets.com/mall/shop.phtml",
+        "Visit the NC Mall": "https://ncmall.neopets.com/mall/shop.phtml",
         "Vote in Customisation Spotlight": "https://www.neopets.com/spotlights/custompet/?tab=vote"
     };
 
