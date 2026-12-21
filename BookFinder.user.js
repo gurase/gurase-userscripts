@@ -2,8 +2,8 @@
 // @name         Book Finder
 // @namespace    http://tampermonkey.net/
 // @license      GNU GPLv3
-// @version      2026-12-21
-// @description  Marks books in your inventory and SDB that aren't read yet on your itemdb book award checklists, and sends them to Mission Control's SDB Books page
+// @version      2026-12-21.2
+// @description  Marks books in your inventory and SDB that aren't read yet on your itemdb book award checklists, and sends them to Mission Control's Books page
 // @author       gurase
 // @match        https://www.neopets.com/inventory.phtml*
 // @match        https://www.neopets.com/safetydeposit.phtml*
@@ -13,6 +13,7 @@
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
 // @connect      npmc.baddnsihave.duckdns.org
+// @connect      itemdb.com.br
 // @downloadURL https://raw.githubusercontent.com/gurase/gurase-userscripts/main/BookFinder.user.js
 // @updateURL   https://raw.githubusercontent.com/gurase/gurase-userscripts/main/BookFinder.user.js
 // ==/UserScript==
@@ -24,6 +25,9 @@
     const MC = 'https://npmc.baddnsihave.duckdns.org';
     const NEED_MS = 10 * 60 * 1000; // how long to reuse the unread list before asking again
     const AWARD = { nba: 'Book Award', bt: 'Booktastic' };
+    // The itemdb checklists, read straight from itemdb when Mission Control can't (its itemdb key is rate limited).
+    const ITEMDB_USER = 'gurase';
+    const LISTS = [['nba', 'book-award-checklist'], ['bt', 'booktastic-book-award-checklist']];
     const WHERE = location.pathname.startsWith('/inventory') ? 'inv' : 'sdb';
 
     // ---------- talking to Mission Control ----------
@@ -45,7 +49,7 @@
         });
     }
     function askKey() {
-        const k = prompt('Book Finder: paste your key from Mission Control (SDB Books page → Copy your key).', GM_getValue('key', ''));
+        const k = prompt('Book Finder: paste your key from Mission Control (Books page → Copy your key).', GM_getValue('key', ''));
         if (k == null) return false;
         GM_setValue('key', k.trim()); GM_setValue('need', null); lastSent = '';
         return !!k.trim();
@@ -53,13 +57,42 @@
     GM_registerMenuCommand('Set Mission Control key', () => { if (askKey()) start(); });
     GM_registerMenuCommand('Check for unread books again', () => { GM_setValue('need', null); lastSent = ''; start(); });
 
+    function itemdbGet(path) {
+        return new Promise((resolve, reject) => GM_xmlhttpRequest({
+            method: 'GET', url: 'https://itemdb.com.br' + path, timeout: 60000,
+            onload: r => { if (r.status !== 200) return reject(new Error('itemdb said ' + r.status)); try { resolve(JSON.parse(r.responseText)); } catch (e) { reject(new Error("itemdb's answer wasn't JSON")); } },
+            onerror: () => reject(new Error("couldn't reach itemdb")), ontimeout: () => reject(new Error('itemdb took too long')),
+        }));
+    }
+    // Reads both checklists from itemdb in this browser, gives Mission Control the book names, and returns the unread ones.
+    async function needFromItemdb() {
+        const names = {}, items = {};
+        for (const [award, slug] of LISTS) {
+            status('Reading your ' + AWARD[award] + ' checklist from itemdb…');
+            const base = `/api/v1/lists/${ITEMDB_USER}/${slug}`;
+            const rows = await itemdbGet(base + '/items'), data = await itemdbGet(base + '/itemdata');
+            const byId = {};
+            for (const it of Array.isArray(data) ? data : Object.values(data)) { byId[it.internal_id] = it; items[it.internal_id] = { name: it.name, img: (it.image && it.image.url) || it.image || '' }; }
+            for (const r of Array.isArray(rows) ? rows : Object.values(rows)) {
+                const it = byId[r.item_iid];
+                if (it && !r.isHidden && !names[it.name.toLowerCase()]) names[it.name.toLowerCase()] = [award, it.name];
+            }
+        }
+        await call('POST', '/api/books/names', { items }).catch(() => {}); // so Mission Control can use them too
+        return names;
+    }
     let need = null; // lower-case name -> [award, name as itemdb spells it]
     async function loadNeed() {
         const c = GM_getValue('need', null);
         if (c && Date.now() - c.at < NEED_MS) return c.names;
-        const j = await call('GET', '/api/books/needed');
-        const names = {};
-        for (const n in j.names) names[n.toLowerCase()] = [j.names[n], n];
+        let names = {};
+        try {
+            const j = await call('GET', '/api/books/needed');
+            for (const n in j.names) names[n.toLowerCase()] = [j.names[n], n];
+        } catch (e) {
+            if (/key/.test(e.message)) throw e;
+            names = await needFromItemdb();
+        }
         GM_setValue('need', { at: Date.now(), names });
         return names;
     }
