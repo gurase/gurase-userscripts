@@ -2,7 +2,7 @@
 // @name         Avatar Import for Mission Control
 // @namespace    http://tampermonkey.net/
 // @license      GNU GPLv3
-// @version      2026-12-21.3
+// @version      2026-12-21.4
 // @description  Reads the avatars you have from your Neoboard settings and adds them to Mission Control's Avatars page
 // @author       gurase
 // @match        https://www.neopets.com/settings/neoboards*
@@ -92,7 +92,8 @@
             if (marker && (marker.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) secret.add(f); else other.add(f);
         }
         for (const f of secret) other.delete(f);
-        return { secret: [...secret].sort(), other: [...other].sort(), marker: !!marker, any: found.length > 0 };
+        return { secret: [...secret], other: [...other].sort(), // secret stays in page order: Mission Control lists them the same way
+             marker: !!marker, any: found.length > 0 };
     }
 
     let busy = false;
