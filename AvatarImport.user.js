@@ -2,9 +2,10 @@
 // @name         Avatar Import for Mission Control
 // @namespace    http://tampermonkey.net/
 // @license      GNU GPLv3
-// @version      2026-12-21.1
-// @description  Reads the avatars you have from your Neoboard preferences and adds them to Mission Control's Avatars page
+// @version      2026-12-21.2
+// @description  Reads the avatars you have from your Neoboard settings and adds them to Mission Control's Avatars page
 // @author       gurase
+// @match        https://www.neopets.com/settings/neoboards*
 // @match        https://www.neopets.com/neoboards/preferences.phtml*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=neopets.com
 // @grant        GM_xmlhttpRequest
@@ -70,8 +71,13 @@
                 names.add(f);
             }
         }
-        // A page without the dropdown: fall back to the avatar pictures on it.
-        if (!names.size) for (const img of document.querySelectorAll('img[src*="/neoboards/avatars/"]')) names.add(fileOf(img.getAttribute('src')));
+        // A page without the dropdown: fall back to the avatar pictures on it (including CSS backgrounds and data attributes).
+        if (!names.size) {
+            for (const el of document.querySelectorAll('[src*="/neoboards/avatars/"], [style*="/neoboards/avatars/"], [data-src*="/neoboards/avatars/"]')) {
+                const m = (el.getAttribute('src') || el.getAttribute('data-src') || el.getAttribute('style') || '').match(/\/neoboards\/avatars\/([\w.-]+?)\.(?:gif|png|jpe?g)/i);
+                if (m) names.add(m[1]);
+            }
+        }
         names.delete('');
         return [...names].sort();
     }
@@ -101,5 +107,11 @@
         } finally { busy = false; }
     }
 
-    run(false);
+    // The settings page may draw the avatar list after it loads, so look again for a few seconds.
+    let tries = 0;
+    (function start() {
+        if (readAvatars().length || ++tries > 20) return run(false);
+        status('Looking for your avatar list…');
+        setTimeout(start, 500);
+    })();
 })();
